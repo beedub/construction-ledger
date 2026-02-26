@@ -1,0 +1,883 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BuildBooks - Construction Ledger</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.8/dist/cdn.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+<script>
+tailwind.config = {
+  theme: {
+    extend: {
+      colors: {
+        brand: { 50:'#eef2ff',100:'#e0e7ff',200:'#c7d2fe',300:'#a5b4fc',400:'#818cf8',500:'#6366f1',600:'#4f46e5',700:'#4338ca',800:'#3730a3',900:'#312e81' }
+      }
+    }
+  }
+}
+</script>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+body { font-family: 'Inter', system-ui, sans-serif; }
+[x-cloak] { display: none !important; }
+.sidebar-link { @apply flex items-center gap-3 px-4 py-2.5 rounded-lg text-sm font-medium transition-colors duration-150; }
+.sidebar-link:hover { @apply bg-white/10; }
+.sidebar-link.active { @apply bg-white/15 text-white; }
+.card { @apply bg-white rounded-xl border border-gray-200 shadow-sm; }
+.stat-card { @apply bg-white rounded-xl border border-gray-200 shadow-sm p-5; }
+.btn { @apply inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-all duration-150; }
+.btn-primary { @apply bg-brand-600 text-white hover:bg-brand-700 shadow-sm; }
+.btn-secondary { @apply bg-white text-gray-700 border border-gray-300 hover:bg-gray-50; }
+.btn-danger { @apply bg-red-600 text-white hover:bg-red-700; }
+.input { @apply w-full px-3 py-2 rounded-lg border border-gray-300 text-sm focus:ring-2 focus:ring-brand-500 focus:border-brand-500 outline-none transition-all; }
+.label { @apply block text-sm font-medium text-gray-700 mb-1; }
+.table-header { @apply px-4 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider cursor-pointer hover:text-gray-700 select-none; }
+@media print {
+  .no-print { display: none !important; }
+  .print-only { display: block !important; }
+  body { background: white; }
+  .card { border: 1px solid #ccc; box-shadow: none; }
+}
+.fade-enter { animation: fadeIn 0.2s ease-out; }
+@keyframes fadeIn { from { opacity:0; transform:translateY(-4px); } to { opacity:1; transform:translateY(0); } }
+.toast-slide { animation: slideIn 0.3s ease-out; }
+@keyframes slideIn { from { opacity:0; transform:translateX(100%); } to { opacity:1; transform:translateX(0); } }
+</style>
+</head>
+<body class="bg-gray-50 text-gray-900" x-data="app()" x-init="init()" x-cloak>
+
+<!-- Toast Notification -->
+<div x-show="toast.show" x-transition class="fixed top-4 right-4 z-50 toast-slide" @click="toast.show=false">
+  <div class="flex items-center gap-3 px-4 py-3 rounded-lg shadow-lg text-sm font-medium"
+    :class="toast.type==='success' ? 'bg-emerald-600 text-white' : toast.type==='error' ? 'bg-red-600 text-white' : 'bg-gray-800 text-white'">
+    <span x-text="toast.message"></span>
+  </div>
+</div>
+
+<div class="flex min-h-screen">
+  <!-- Sidebar -->
+  <aside class="no-print fixed inset-y-0 left-0 w-60 bg-gray-900 text-gray-300 flex flex-col z-40">
+    <div class="px-5 py-5 border-b border-white/10">
+      <div class="flex items-center gap-2.5">
+        <div class="w-8 h-8 rounded-lg bg-brand-600 flex items-center justify-center">
+          <svg class="w-5 h-5 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M2.25 21h19.5m-18-18v18m10.5-18v18m6-13.5V21M6.75 6.75h.75m-.75 3h.75m-.75 3h.75m3-6h.75m-.75 3h.75m-.75 3h.75M6.75 21v-3.375c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125V21"/></svg>
+        </div>
+        <div>
+          <h1 class="text-white font-bold text-base leading-tight">BuildBooks</h1>
+          <p class="text-[11px] text-gray-500 leading-tight">Construction Ledger</p>
+        </div>
+      </div>
+    </div>
+    <nav class="flex-1 px-3 py-4 space-y-1">
+      <button @click="switchView('dashboard')" :class="view==='dashboard' && 'active'" class="sidebar-link w-full">
+        <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5"><path stroke-linecap="round" stroke-linejoin="round" d="M3.75 6A2.25 2.25 0 016 3.75h2.25A2.25 2.25 0 0110.5 6v2.25a2.25 2.25 0 01-2.25 2.25H6a2.25 2.25 0 01-2.25-2.25V6zM3.75 15.75A2.25 2.25 0 016 13.5h2.25a2.25 2.25 0 012.25 2.25V18a2.25 2.25 0 01-2.25 2.25H6A2.25 2.25 0 013.75 18v-2.25zM13.5 6a2.25 2.25 0 012.25-2.25H18A2.25 2.25 0 0120.25 6v2.25A2.25 2.25 0 0118 10.5h-2.25a2.25 2.25 0 01-2.25-2.25V6zM13.5 15.75a2.25 2.25 0 012.25-2.25H18a2.25 2.25 0 012.25 2.25V18A2.25 2.25 0 0118 20.25h-2.25A2.25 2.25 0 0113.5 18v-2.25z"/></svg>
+        Dashboard
+      </button>
+      <button @click="switchView('transactions')" :class="view==='transactions' && 'active'" class="sidebar-link w-full">
+        <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5"><path stroke-linecap="round" stroke-linejoin="round" d="M8.25 6.75h12M8.25 12h12m-12 5.25h12M3.75 6.75h.007v.008H3.75V6.75zm.375 0a.375.375 0 11-.75 0 .375.375 0 01.75 0zM3.75 12h.007v.008H3.75V12zm.375 0a.375.375 0 11-.75 0 .375.375 0 01.75 0zm-.375 5.25h.007v.008H3.75v-.008zm.375 0a.375.375 0 11-.75 0 .375.375 0 01.75 0z"/></svg>
+        Transactions
+      </button>
+      <button @click="switchView('balancesheet')" :class="view==='balancesheet' && 'active'" class="sidebar-link w-full">
+        <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5"><path stroke-linecap="round" stroke-linejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375h-1.5A1.125 1.125 0 0113.5 7.125v-1.5a3.375 3.375 0 00-3.375-3.375H8.25m2 6.75h.008v.008H10.5V12zm2.25 0h.008v.008h-.008V12zm2.25 0h.008v.008H15V12zm-6 3h.008v.008H9V15zm2.25 0h.008v.008h-.008V15zm2.25 0h.008v.008H13.5V15zm-6 3h.008v.008H7.5V18zm2.25 0h.008v.008H9.75V18zm2.25 0h.008v.008H12V18zM7.5 3.75H6A2.25 2.25 0 003.75 6v1.5M16.5 3.75H18A2.25 2.25 0 0120.25 6v1.5m0 9V18A2.25 2.25 0 0118 20.25h-1.5m-9 0H6A2.25 2.25 0 013.75 18v-1.5"/></svg>
+        Balance Sheet
+      </button>
+      <button @click="switchView('budget')" :class="view==='budget' && 'active'" class="sidebar-link w-full">
+        <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5"><path stroke-linecap="round" stroke-linejoin="round" d="M3 13.125C3 12.504 3.504 12 4.125 12h2.25c.621 0 1.125.504 1.125 1.125v6.75C7.5 20.496 6.996 21 6.375 21h-2.25A1.125 1.125 0 013 19.875v-6.75zM9.75 8.625c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125v11.25c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 01-1.125-1.125V8.625zM16.5 4.125c0-.621.504-1.125 1.125-1.125h2.25C20.496 3 21 3.504 21 4.125v15.75c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 01-1.125-1.125V4.125z"/></svg>
+        Budget
+      </button>
+      <button @click="switchView('settings')" :class="view==='settings' && 'active'" class="sidebar-link w-full">
+        <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5"><path stroke-linecap="round" stroke-linejoin="round" d="M9.594 3.94c.09-.542.56-.94 1.11-.94h2.593c.55 0 1.02.398 1.11.94l.213 1.281c.063.374.313.686.645.87.074.04.147.083.22.127.324.196.72.257 1.075.124l1.217-.456a1.125 1.125 0 011.37.49l1.296 2.247a1.125 1.125 0 01-.26 1.431l-1.003.827c-.293.24-.438.613-.431.992a6.759 6.759 0 010 .255c-.007.378.138.75.43.99l1.005.828c.424.35.534.954.26 1.43l-1.298 2.247a1.125 1.125 0 01-1.369.491l-1.217-.456c-.355-.133-.75-.072-1.076.124a6.57 6.57 0 01-.22.128c-.331.183-.581.495-.644.869l-.213 1.28c-.09.543-.56.941-1.11.941h-2.594c-.55 0-1.02-.398-1.11-.94l-.213-1.281c-.062-.374-.312-.686-.644-.87a6.52 6.52 0 01-.22-.127c-.325-.196-.72-.257-1.076-.124l-1.217.456a1.125 1.125 0 01-1.369-.49l-1.297-2.247a1.125 1.125 0 01.26-1.431l1.004-.827c.292-.24.437-.613.43-.992a6.932 6.932 0 010-.255c.007-.378-.138-.75-.43-.99l-1.004-.828a1.125 1.125 0 01-.26-1.43l1.297-2.247a1.125 1.125 0 011.37-.491l1.216.456c.356.133.751.072 1.076-.124.072-.044.146-.087.22-.128.332-.183.582-.495.644-.869l.214-1.281z"/><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+        Settings
+      </button>
+    </nav>
+    <div class="px-4 py-4 border-t border-white/10">
+      <p class="text-xs text-gray-500" x-text="settings.projectName"></p>
+      <p class="text-[11px] text-gray-600">Data saved locally</p>
+    </div>
+  </aside>
+
+  <!-- Main Content -->
+  <main class="flex-1 ml-60">
+    <!-- ==================== DASHBOARD ==================== -->
+    <div x-show="view==='dashboard'" class="fade-enter">
+      <div class="sticky top-0 bg-gray-50/95 backdrop-blur-sm border-b border-gray-200 px-8 py-4 z-10 no-print">
+        <div class="flex items-center justify-between">
+          <div>
+            <h2 class="text-xl font-bold text-gray-900">Dashboard</h2>
+            <p class="text-sm text-gray-500" x-text="settings.projectName + ' — ' + todayFormatted()"></p>
+          </div>
+          <button @click="openAddModal()" class="btn btn-primary">
+            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15"/></svg>
+            Add Transaction
+          </button>
+        </div>
+      </div>
+      <div class="px-8 py-6 space-y-6">
+        <!-- Stat Cards -->
+        <div class="grid grid-cols-4 gap-5">
+          <div class="stat-card">
+            <p class="text-sm font-medium text-gray-500">Bank Balance</p>
+            <p class="text-2xl font-bold mt-1" :class="balance() >= 0 ? 'text-gray-900' : 'text-red-600'" x-text="fmt(balance())"></p>
+            <p class="text-xs text-gray-400 mt-1" x-text="transactions.length + ' transactions'"></p>
+          </div>
+          <div class="stat-card">
+            <p class="text-sm font-medium text-gray-500">Total Income</p>
+            <p class="text-2xl font-bold text-emerald-600 mt-1" x-text="fmt(totalIncome())"></p>
+            <p class="text-xs text-gray-400 mt-1" x-text="transactions.filter(t=>t.type==='income').length + ' deposits'"></p>
+          </div>
+          <div class="stat-card">
+            <p class="text-sm font-medium text-gray-500">Total Expenses</p>
+            <p class="text-2xl font-bold text-red-600 mt-1" x-text="fmt(totalExpenses())"></p>
+            <p class="text-xs text-gray-400 mt-1" x-text="transactions.filter(t=>t.type==='expense').length + ' payments'"></p>
+          </div>
+          <div class="stat-card">
+            <p class="text-sm font-medium text-gray-500">Budget Used</p>
+            <p class="text-2xl font-bold mt-1" :class="budgetPercent() > 100 ? 'text-red-600' : budgetPercent() > 80 ? 'text-amber-600' : 'text-gray-900'" x-text="budgetPercent().toFixed(1) + '%'"></p>
+            <div class="mt-2 h-2 bg-gray-100 rounded-full overflow-hidden">
+              <div class="h-full rounded-full transition-all" :class="budgetPercent() > 100 ? 'bg-red-500' : budgetPercent() > 80 ? 'bg-amber-500' : 'bg-brand-500'" :style="'width:'+Math.min(budgetPercent(),100)+'%'"></div>
+            </div>
+          </div>
+        </div>
+        <!-- Charts -->
+        <div class="grid grid-cols-2 gap-5">
+          <div class="card p-5">
+            <h3 class="text-sm font-semibold text-gray-700 mb-3">Balance Over Time</h3>
+            <canvas id="balanceChart" height="200"></canvas>
+          </div>
+          <div class="card p-5">
+            <h3 class="text-sm font-semibold text-gray-700 mb-3">Expenses by Category</h3>
+            <canvas id="categoryChart" height="200"></canvas>
+          </div>
+        </div>
+        <!-- Spending by Phase -->
+        <div class="card p-5">
+          <h3 class="text-sm font-semibold text-gray-700 mb-4">Spending by Construction Phase</h3>
+          <div class="grid grid-cols-5 gap-3">
+            <template x-for="phase in phases" :key="phase">
+              <div class="text-center p-3 rounded-lg bg-gray-50">
+                <p class="text-xs font-medium text-gray-500" x-text="phase"></p>
+                <p class="text-sm font-bold text-gray-800 mt-1" x-text="fmt(phaseTotal(phase))"></p>
+              </div>
+            </template>
+          </div>
+        </div>
+        <!-- Recent Transactions -->
+        <div class="card">
+          <div class="px-5 py-4 border-b border-gray-100 flex items-center justify-between">
+            <h3 class="text-sm font-semibold text-gray-700">Recent Transactions</h3>
+            <button @click="switchView('transactions')" class="text-sm text-brand-600 hover:text-brand-700 font-medium">View all</button>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full">
+              <thead class="bg-gray-50"><tr>
+                <th class="table-header">Date</th><th class="table-header">Description</th><th class="table-header">Category</th><th class="table-header">Phase</th><th class="table-header text-right">Amount</th>
+              </tr></thead>
+              <tbody class="divide-y divide-gray-100">
+                <template x-for="t in recentTransactions()" :key="t.id">
+                  <tr class="hover:bg-gray-50 transition-colors">
+                    <td class="px-4 py-3 text-sm text-gray-600" x-text="fmtDate(t.date)"></td>
+                    <td class="px-4 py-3 text-sm font-medium text-gray-900">
+                      <span x-text="t.description"></span>
+                      <span x-show="t.vendor" class="text-gray-400 font-normal" x-text="' — '+t.vendor"></span>
+                    </td>
+                    <td class="px-4 py-3"><span class="inline-block px-2 py-0.5 text-xs font-medium rounded-full bg-gray-100 text-gray-700" x-text="t.category"></span></td>
+                    <td class="px-4 py-3 text-sm text-gray-500" x-text="t.phase || '—'"></td>
+                    <td class="px-4 py-3 text-sm font-semibold text-right" :class="t.type==='income' ? 'text-emerald-600' : 'text-red-600'" x-text="(t.type==='income'?'+':'−') + fmt(t.amount)"></td>
+                  </tr>
+                </template>
+                <template x-if="transactions.length===0">
+                  <tr><td colspan="5" class="px-4 py-10 text-center text-sm text-gray-400">No transactions yet. Add one to get started!</td></tr>
+                </template>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== TRANSACTIONS ==================== -->
+    <div x-show="view==='transactions'" class="fade-enter">
+      <div class="sticky top-0 bg-gray-50/95 backdrop-blur-sm border-b border-gray-200 px-8 py-4 z-10 no-print">
+        <div class="flex items-center justify-between">
+          <h2 class="text-xl font-bold text-gray-900">Transactions</h2>
+          <div class="flex items-center gap-2">
+            <button @click="exportCSV()" class="btn btn-secondary text-xs">Export CSV</button>
+            <label class="btn btn-secondary text-xs cursor-pointer">
+              Import CSV
+              <input type="file" accept=".csv" @change="importCSV($event)" class="hidden">
+            </label>
+            <button @click="openAddModal()" class="btn btn-primary">
+              <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15"/></svg>
+              Add
+            </button>
+          </div>
+        </div>
+        <!-- Filters -->
+        <div class="flex items-center gap-3 mt-3">
+          <input type="text" x-model="searchQuery" placeholder="Search transactions..." class="input max-w-xs">
+          <select x-model="filterType" class="input max-w-[140px]">
+            <option value="">All Types</option><option value="income">Income</option><option value="expense">Expense</option>
+          </select>
+          <select x-model="filterCategory" class="input max-w-[180px]">
+            <option value="">All Categories</option>
+            <template x-for="c in allCategories()" :key="c"><option :value="c" x-text="c"></option></template>
+          </select>
+          <select x-model="filterPhase" class="input max-w-[180px]">
+            <option value="">All Phases</option>
+            <template x-for="p in phases" :key="p"><option :value="p" x-text="p"></option></template>
+          </select>
+          <button x-show="searchQuery||filterType||filterCategory||filterPhase" @click="searchQuery='';filterType='';filterCategory='';filterPhase=''" class="text-xs text-gray-500 hover:text-gray-700 whitespace-nowrap">Clear filters</button>
+        </div>
+      </div>
+      <div class="px-8 py-6">
+        <div class="card overflow-hidden">
+          <div class="overflow-x-auto">
+            <table class="w-full">
+              <thead class="bg-gray-50"><tr>
+                <th @click="toggleSort('date')" class="table-header">Date <span x-text="sortIcon('date')"></span></th>
+                <th @click="toggleSort('description')" class="table-header">Description <span x-text="sortIcon('description')"></span></th>
+                <th class="table-header">Vendor</th>
+                <th @click="toggleSort('category')" class="table-header">Category <span x-text="sortIcon('category')"></span></th>
+                <th class="table-header">Phase</th>
+                <th @click="toggleSort('amount')" class="table-header text-right">Amount <span x-text="sortIcon('amount')"></span></th>
+                <th class="table-header text-right">Balance</th>
+                <th class="table-header w-20"></th>
+              </tr></thead>
+              <tbody class="divide-y divide-gray-100">
+                <template x-for="(t, idx) in filteredTransactions()" :key="t.id">
+                  <tr class="hover:bg-gray-50 transition-colors group">
+                    <td class="px-4 py-3 text-sm text-gray-600 whitespace-nowrap" x-text="fmtDate(t.date)"></td>
+                    <td class="px-4 py-3 text-sm font-medium text-gray-900 max-w-[240px] truncate" x-text="t.description"></td>
+                    <td class="px-4 py-3 text-sm text-gray-500" x-text="t.vendor || '—'"></td>
+                    <td class="px-4 py-3"><span class="inline-block px-2 py-0.5 text-xs font-medium rounded-full" :class="t.type==='income' ? 'bg-emerald-50 text-emerald-700' : 'bg-red-50 text-red-700'" x-text="t.category"></span></td>
+                    <td class="px-4 py-3 text-sm text-gray-500" x-text="t.phase || '—'"></td>
+                    <td class="px-4 py-3 text-sm font-semibold text-right whitespace-nowrap" :class="t.type==='income' ? 'text-emerald-600' : 'text-red-600'" x-text="(t.type==='income'?'+':'−') + fmt(t.amount)"></td>
+                    <td class="px-4 py-3 text-sm text-right text-gray-600 whitespace-nowrap" x-text="fmt(runningBalance(t))"></td>
+                    <td class="px-4 py-3 text-right whitespace-nowrap">
+                      <button @click="openEditModal(t)" class="text-gray-400 hover:text-brand-600 opacity-0 group-hover:opacity-100 transition-opacity" title="Edit">
+                        <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M16.862 4.487l1.687-1.688a1.875 1.875 0 112.652 2.652L10.582 16.07a4.5 4.5 0 01-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 011.13-1.897l8.932-8.931z"/></svg>
+                      </button>
+                      <button @click="confirmDelete(t)" class="text-gray-400 hover:text-red-600 opacity-0 group-hover:opacity-100 transition-opacity ml-2" title="Delete">
+                        <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M14.74 9l-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 01-2.244 2.077H8.084a2.25 2.25 0 01-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 00-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 013.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 00-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 00-7.5 0"/></svg>
+                      </button>
+                    </td>
+                  </tr>
+                </template>
+                <template x-if="filteredTransactions().length===0">
+                  <tr><td colspan="8" class="px-4 py-10 text-center text-sm text-gray-400">No transactions found.</td></tr>
+                </template>
+              </tbody>
+            </table>
+          </div>
+          <div class="px-5 py-3 bg-gray-50 border-t border-gray-100 text-xs text-gray-500 flex justify-between">
+            <span x-text="filteredTransactions().length + ' transaction(s)'"></span>
+            <span>Net: <strong :class="balance()>=0?'text-emerald-700':'text-red-700'" x-text="fmt(balance())"></strong></span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== BALANCE SHEET ==================== -->
+    <div x-show="view==='balancesheet'" class="fade-enter">
+      <div class="sticky top-0 bg-gray-50/95 backdrop-blur-sm border-b border-gray-200 px-8 py-4 z-10 no-print">
+        <div class="flex items-center justify-between">
+          <h2 class="text-xl font-bold text-gray-900">Balance Sheet</h2>
+          <button onclick="window.print()" class="btn btn-secondary">
+            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M6.72 13.829c-.24.03-.48.062-.72.096m.72-.096a42.415 42.415 0 0110.56 0m-10.56 0L6.34 18m10.94-4.171c.24.03.48.062.72.096m-.72-.096L17.66 18m0 0l.229 2.523a1.125 1.125 0 01-1.12 1.227H7.231c-.662 0-1.18-.568-1.12-1.227L6.34 18m11.318 0h1.091A2.25 2.25 0 0021 15.75V9.456c0-1.081-.768-2.015-1.837-2.175a48.055 48.055 0 00-1.913-.247M6.34 18H5.25A2.25 2.25 0 013 15.75V9.456c0-1.081.768-2.015 1.837-2.175a48.041 48.041 0 011.913-.247m0 0a48.1 48.1 0 0110.5 0m-10.5 0V6.375c0-.621.504-1.125 1.125-1.125h8.25c.621 0 1.125.504 1.125 1.125v2.234"/></svg>
+            Print
+          </button>
+        </div>
+      </div>
+      <div class="px-8 py-6 max-w-3xl mx-auto">
+        <div class="card p-8">
+          <div class="text-center mb-8 border-b border-gray-200 pb-6">
+            <h3 class="text-2xl font-bold text-gray-900" x-text="settings.projectName"></h3>
+            <p class="text-lg text-gray-600 mt-1">Balance Sheet</p>
+            <p class="text-sm text-gray-400 mt-1" x-text="'As of ' + todayFormatted()"></p>
+          </div>
+
+          <!-- Assets -->
+          <div class="mb-8">
+            <h4 class="text-sm font-bold text-gray-900 uppercase tracking-wider border-b-2 border-gray-900 pb-1 mb-3">Assets</h4>
+            <div class="space-y-2 ml-4">
+              <h5 class="text-sm font-semibold text-gray-700">Current Assets</h5>
+              <div class="flex justify-between text-sm ml-4">
+                <span class="text-gray-600">Cash — Construction Account</span>
+                <span class="font-medium" x-text="fmt(balance())"></span>
+              </div>
+            </div>
+            <div class="flex justify-between text-sm font-bold mt-4 pt-2 border-t border-gray-300">
+              <span>Total Assets</span>
+              <span x-text="fmt(balance())"></span>
+            </div>
+          </div>
+
+          <!-- Liabilities & Equity -->
+          <div class="mb-8">
+            <h4 class="text-sm font-bold text-gray-900 uppercase tracking-wider border-b-2 border-gray-900 pb-1 mb-3">Liabilities &amp; Equity</h4>
+
+            <div class="space-y-2 ml-4 mb-4">
+              <h5 class="text-sm font-semibold text-gray-700">Equity</h5>
+              <div class="flex justify-between text-sm ml-4">
+                <span class="text-gray-600">Owner's Investment</span>
+                <span class="font-medium text-emerald-700" x-text="fmt(totalIncome())"></span>
+              </div>
+              <div class="flex justify-between text-sm ml-4">
+                <span class="text-gray-600">Less: Project Costs to Date</span>
+                <span class="font-medium text-red-600" x-text="'(' + fmt(totalExpenses()) + ')'"></span>
+              </div>
+              <div class="flex justify-between text-sm ml-4 pt-1 border-t border-gray-200">
+                <span class="text-gray-700 font-medium">Net Project Position</span>
+                <span class="font-semibold" :class="balance()>=0?'text-gray-900':'text-red-600'" x-text="fmt(balance())"></span>
+              </div>
+            </div>
+
+            <div class="flex justify-between text-sm font-bold mt-4 pt-2 border-t border-gray-300">
+              <span>Total Liabilities &amp; Equity</span>
+              <span x-text="fmt(balance())"></span>
+            </div>
+          </div>
+
+          <!-- Cost Breakdown -->
+          <div>
+            <h4 class="text-sm font-bold text-gray-900 uppercase tracking-wider border-b-2 border-gray-900 pb-1 mb-3">Cost Breakdown by Category</h4>
+            <table class="w-full text-sm">
+              <thead><tr class="border-b border-gray-200">
+                <th class="text-left py-2 font-semibold text-gray-700">Category</th>
+                <th class="text-right py-2 font-semibold text-gray-700">Budget</th>
+                <th class="text-right py-2 font-semibold text-gray-700">Spent</th>
+                <th class="text-right py-2 font-semibold text-gray-700">Remaining</th>
+                <th class="text-right py-2 font-semibold text-gray-700">%</th>
+              </tr></thead>
+              <tbody>
+                <template x-for="cat in expenseCategories" :key="cat">
+                  <tr x-show="catExpenses(cat) > 0 || budgets[cat]" class="border-b border-gray-100">
+                    <td class="py-2 text-gray-700" x-text="cat"></td>
+                    <td class="py-2 text-right text-gray-500" x-text="budgets[cat] ? fmt(budgets[cat]) : '—'"></td>
+                    <td class="py-2 text-right font-medium text-gray-900" x-text="fmt(catExpenses(cat))"></td>
+                    <td class="py-2 text-right" :class="budgets[cat] ? (budgets[cat]-catExpenses(cat)>=0?'text-emerald-600':'text-red-600') : 'text-gray-400'" x-text="budgets[cat] ? fmt(budgets[cat]-catExpenses(cat)) : '—'"></td>
+                    <td class="py-2 text-right text-gray-500" x-text="budgets[cat] ? ((catExpenses(cat)/budgets[cat])*100).toFixed(0)+'%' : '—'"></td>
+                  </tr>
+                </template>
+              </tbody>
+              <tfoot><tr class="border-t-2 border-gray-900 font-bold">
+                <td class="py-2">Total</td>
+                <td class="py-2 text-right" x-text="fmt(totalBudget())"></td>
+                <td class="py-2 text-right" x-text="fmt(totalExpenses())"></td>
+                <td class="py-2 text-right" :class="totalBudget()-totalExpenses()>=0?'text-emerald-600':'text-red-600'" x-text="fmt(totalBudget()-totalExpenses())"></td>
+                <td class="py-2 text-right" x-text="totalBudget()>0 ? ((totalExpenses()/totalBudget())*100).toFixed(0)+'%' : '—'"></td>
+              </tr></tfoot>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== BUDGET ==================== -->
+    <div x-show="view==='budget'" class="fade-enter">
+      <div class="sticky top-0 bg-gray-50/95 backdrop-blur-sm border-b border-gray-200 px-8 py-4 z-10 no-print">
+        <div class="flex items-center justify-between">
+          <div>
+            <h2 class="text-xl font-bold text-gray-900">Budget Tracker</h2>
+            <p class="text-sm text-gray-500">Set budgets per category and track spending</p>
+          </div>
+          <div class="text-right">
+            <p class="text-sm text-gray-500">Total Budget</p>
+            <p class="text-xl font-bold text-gray-900" x-text="fmt(totalBudget())"></p>
+          </div>
+        </div>
+      </div>
+      <div class="px-8 py-6">
+        <div class="grid grid-cols-2 gap-4">
+          <template x-for="cat in expenseCategories" :key="cat">
+            <div class="card p-4">
+              <div class="flex items-center justify-between mb-2">
+                <h4 class="text-sm font-semibold text-gray-800" x-text="cat"></h4>
+                <div class="flex items-center gap-2">
+                  <span class="text-xs text-gray-400">Budget: $</span>
+                  <input type="number" min="0" step="100" :value="budgets[cat]||''" @change="budgets[cat]=parseFloat($event.target.value)||0;save();updateCharts()" class="w-24 px-2 py-1 text-sm border border-gray-200 rounded text-right focus:ring-1 focus:ring-brand-500 outline-none" placeholder="0">
+                </div>
+              </div>
+              <div class="flex items-center justify-between text-xs text-gray-500 mb-1.5">
+                <span>Spent: <strong class="text-gray-700" x-text="fmt(catExpenses(cat))"></strong></span>
+                <span x-show="budgets[cat]" :class="(budgets[cat]-catExpenses(cat))>=0?'text-emerald-600':'text-red-600'" x-text="'Remaining: ' + fmt(budgets[cat]-catExpenses(cat))"></span>
+              </div>
+              <div class="h-2.5 bg-gray-100 rounded-full overflow-hidden">
+                <div class="h-full rounded-full transition-all duration-300"
+                  :class="!budgets[cat] ? 'bg-gray-300' : (catExpenses(cat)/budgets[cat])>1 ? 'bg-red-500' : (catExpenses(cat)/budgets[cat])>0.8 ? 'bg-amber-500' : 'bg-brand-500'"
+                  :style="'width:' + (budgets[cat] ? Math.min((catExpenses(cat)/budgets[cat])*100,100) : (catExpenses(cat)>0?100:0)) + '%'"></div>
+              </div>
+              <p class="text-right text-xs mt-1" :class="budgets[cat] && (catExpenses(cat)/budgets[cat])>1 ? 'text-red-500 font-semibold' : 'text-gray-400'" x-text="budgets[cat] ? ((catExpenses(cat)/budgets[cat])*100).toFixed(0)+'% used' : (catExpenses(cat)>0?'No budget set':'')"></p>
+            </div>
+          </template>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== SETTINGS ==================== -->
+    <div x-show="view==='settings'" class="fade-enter">
+      <div class="sticky top-0 bg-gray-50/95 backdrop-blur-sm border-b border-gray-200 px-8 py-4 z-10 no-print">
+        <h2 class="text-xl font-bold text-gray-900">Settings</h2>
+      </div>
+      <div class="px-8 py-6 max-w-2xl space-y-6">
+        <div class="card p-6 space-y-4">
+          <h3 class="font-semibold text-gray-800">Project Settings</h3>
+          <div>
+            <label class="label">Project Name</label>
+            <input type="text" x-model="settings.projectName" @change="save()" class="input">
+          </div>
+          <div>
+            <label class="label">Opening Bank Balance ($)</label>
+            <input type="number" x-model.number="settings.openingBalance" @change="save();updateCharts()" class="input" step="0.01">
+          </div>
+        </div>
+        <div class="card p-6 space-y-4">
+          <h3 class="font-semibold text-gray-800">Data Management</h3>
+          <div class="flex flex-wrap gap-3">
+            <button @click="exportData()" class="btn btn-secondary">Export All Data (JSON)</button>
+            <label class="btn btn-secondary cursor-pointer">
+              Import Data (JSON)
+              <input type="file" accept=".json" @change="importData($event)" class="hidden">
+            </label>
+            <button @click="loadSampleData()" class="btn btn-secondary">Load Sample Data</button>
+          </div>
+          <div class="pt-4 border-t border-gray-200">
+            <button @click="if(confirm('Delete ALL data? This cannot be undone.')){clearAll()}" class="btn btn-danger">Clear All Data</button>
+          </div>
+        </div>
+        <div class="card p-6">
+          <h3 class="font-semibold text-gray-800 mb-2">About BuildBooks</h3>
+          <p class="text-sm text-gray-500 leading-relaxed">A lightweight construction bookkeeping app. All data is stored locally in your browser — nothing is sent to any server. Export your data regularly as a backup.</p>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<!-- ==================== TRANSACTION MODAL ==================== -->
+<div x-show="showModal" x-transition.opacity class="fixed inset-0 bg-black/50 z-50 flex items-center justify-center no-print" @click.self="showModal=false" @keydown.escape.window="showModal=false">
+  <div x-show="showModal" x-transition class="bg-white rounded-2xl shadow-2xl w-full max-w-lg mx-4">
+    <div class="px-6 py-4 border-b border-gray-100 flex items-center justify-between">
+      <h3 class="text-lg font-semibold" x-text="editing ? 'Edit Transaction' : 'Add Transaction'"></h3>
+      <button @click="showModal=false" class="text-gray-400 hover:text-gray-600"><svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg></button>
+    </div>
+    <div class="px-6 py-4 space-y-4 max-h-[70vh] overflow-y-auto">
+      <div class="grid grid-cols-2 gap-4">
+        <div>
+          <label class="label">Date</label>
+          <input type="date" x-model="form.date" class="input">
+        </div>
+        <div>
+          <label class="label">Type</label>
+          <select x-model="form.type" @change="form.category=''" class="input">
+            <option value="expense">Expense</option>
+            <option value="income">Income</option>
+          </select>
+        </div>
+      </div>
+      <div class="grid grid-cols-2 gap-4">
+        <div>
+          <label class="label">Category</label>
+          <select x-model="form.category" class="input">
+            <option value="">Select...</option>
+            <template x-for="c in (form.type==='income' ? incomeCategories : expenseCategories)" :key="c"><option :value="c" x-text="c"></option></template>
+          </select>
+        </div>
+        <div>
+          <label class="label">Amount ($)</label>
+          <input type="number" x-model.number="form.amount" min="0" step="0.01" class="input" placeholder="0.00">
+        </div>
+      </div>
+      <div>
+        <label class="label">Description</label>
+        <input type="text" x-model="form.description" class="input" placeholder="What was this for?">
+      </div>
+      <div class="grid grid-cols-2 gap-4">
+        <div>
+          <label class="label">Vendor / Payee</label>
+          <input type="text" x-model="form.vendor" class="input" placeholder="e.g. Home Depot">
+        </div>
+        <div>
+          <label class="label">Construction Phase</label>
+          <select x-model="form.phase" class="input">
+            <option value="">None</option>
+            <template x-for="p in phases" :key="p"><option :value="p" x-text="p"></option></template>
+          </select>
+        </div>
+      </div>
+      <div>
+        <label class="label">Notes</label>
+        <textarea x-model="form.notes" class="input" rows="2" placeholder="Optional notes..."></textarea>
+      </div>
+    </div>
+    <div class="px-6 py-4 border-t border-gray-100 flex justify-end gap-3">
+      <button @click="showModal=false" class="btn btn-secondary">Cancel</button>
+      <button @click="saveTransaction()" class="btn btn-primary" x-text="editing ? 'Update' : 'Add Transaction'"></button>
+    </div>
+  </div>
+</div>
+
+<script>
+function app() {
+  return {
+    view: 'dashboard',
+    transactions: [],
+    budgets: {},
+    settings: { projectName: 'Home Construction Project', openingBalance: 0 },
+    showModal: false,
+    editing: null,
+    form: { date:'', type:'expense', category:'', amount:'', description:'', vendor:'', phase:'', notes:'' },
+    searchQuery: '',
+    filterType: '',
+    filterCategory: '',
+    filterPhase: '',
+    sortField: 'date',
+    sortDir: 'desc',
+    toast: { show: false, message: '', type: 'success' },
+    _balanceChart: null,
+    _categoryChart: null,
+
+    expenseCategories: [
+      'Site Work','Foundation','Framing','Roofing','Electrical','Plumbing','HVAC',
+      'Exterior','Interior Finishes','Permits & Fees','Professional Services',
+      'Insurance','Equipment Rental','Cleanup','Landscaping','Miscellaneous'
+    ],
+    incomeCategories: ['Owner Contribution','Loan Draw','Refund','Other Income'],
+    phases: ['Pre-Construction','Site Work','Foundation','Framing','Roofing','Rough-In','Exterior','Interior','Finishing','Landscaping','Punch List'],
+
+    init() {
+      this.load();
+      this.$nextTick(() => this.initCharts());
+    },
+
+    // Persistence
+    save() {
+      localStorage.setItem('buildbooks_data', JSON.stringify({
+        transactions: this.transactions,
+        budgets: this.budgets,
+        settings: this.settings
+      }));
+    },
+    load() {
+      try {
+        const raw = localStorage.getItem('buildbooks_data');
+        if (raw) {
+          const d = JSON.parse(raw);
+          this.transactions = d.transactions || [];
+          this.budgets = d.budgets || {};
+          this.settings = { ...this.settings, ...d.settings };
+        }
+      } catch(e) { console.error('Load error', e); }
+    },
+
+    // Navigation
+    switchView(v) {
+      this.view = v;
+      this.$nextTick(() => this.updateCharts());
+    },
+
+    // Transaction CRUD
+    openAddModal() {
+      this.editing = null;
+      this.form = { date: new Date().toISOString().split('T')[0], type:'expense', category:'', amount:'', description:'', vendor:'', phase:'', notes:'' };
+      this.showModal = true;
+    },
+    openEditModal(t) {
+      this.editing = t.id;
+      this.form = { ...t };
+      this.showModal = true;
+    },
+    saveTransaction() {
+      if (!this.form.date || !this.form.category || !this.form.amount || !this.form.description) {
+        this.showToast('Please fill in date, category, amount, and description.', 'error');
+        return;
+      }
+      if (this.editing) {
+        const idx = this.transactions.findIndex(t => t.id === this.editing);
+        if (idx !== -1) this.transactions[idx] = { ...this.form, id: this.editing, amount: Math.abs(parseFloat(this.form.amount)) };
+        this.showToast('Transaction updated', 'success');
+      } else {
+        this.transactions.push({ ...this.form, id: crypto.randomUUID(), amount: Math.abs(parseFloat(this.form.amount)) });
+        this.showToast('Transaction added', 'success');
+      }
+      this.save();
+      this.showModal = false;
+      this.$nextTick(() => this.updateCharts());
+    },
+    confirmDelete(t) {
+      if (confirm('Delete "' + t.description + '"?')) {
+        this.transactions = this.transactions.filter(x => x.id !== t.id);
+        this.save();
+        this.showToast('Transaction deleted', 'info');
+        this.$nextTick(() => this.updateCharts());
+      }
+    },
+
+    // Calculations
+    balance() {
+      return this.settings.openingBalance + this.totalIncome() - this.totalExpenses();
+    },
+    totalIncome() {
+      return this.transactions.filter(t => t.type === 'income').reduce((s, t) => s + t.amount, 0);
+    },
+    totalExpenses() {
+      return this.transactions.filter(t => t.type === 'expense').reduce((s, t) => s + t.amount, 0);
+    },
+    catExpenses(cat) {
+      return this.transactions.filter(t => t.type === 'expense' && t.category === cat).reduce((s, t) => s + t.amount, 0);
+    },
+    phaseTotal(phase) {
+      return this.transactions.filter(t => t.type === 'expense' && t.phase === phase).reduce((s, t) => s + t.amount, 0);
+    },
+    totalBudget() {
+      return Object.values(this.budgets).reduce((s, v) => s + (v || 0), 0);
+    },
+    budgetPercent() {
+      const tb = this.totalBudget();
+      return tb > 0 ? (this.totalExpenses() / tb) * 100 : 0;
+    },
+    runningBalance(txn) {
+      const sorted = [...this.transactions].sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
+      let bal = this.settings.openingBalance;
+      for (const t of sorted) {
+        bal += t.type === 'income' ? t.amount : -t.amount;
+        if (t.id === txn.id) return bal;
+      }
+      return bal;
+    },
+
+    // Filtering & Sorting
+    filteredTransactions() {
+      let list = [...this.transactions];
+      if (this.filterType) list = list.filter(t => t.type === this.filterType);
+      if (this.filterCategory) list = list.filter(t => t.category === this.filterCategory);
+      if (this.filterPhase) list = list.filter(t => t.phase === this.filterPhase);
+      if (this.searchQuery) {
+        const q = this.searchQuery.toLowerCase();
+        list = list.filter(t => t.description.toLowerCase().includes(q) || (t.vendor||'').toLowerCase().includes(q) || (t.notes||'').toLowerCase().includes(q));
+      }
+      const dir = this.sortDir === 'asc' ? 1 : -1;
+      list.sort((a, b) => {
+        let va = a[this.sortField], vb = b[this.sortField];
+        if (this.sortField === 'amount') return (va - vb) * dir;
+        return String(va||'').localeCompare(String(vb||'')) * dir;
+      });
+      return list;
+    },
+    recentTransactions() {
+      return [...this.transactions].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 8);
+    },
+    toggleSort(field) {
+      if (this.sortField === field) this.sortDir = this.sortDir === 'asc' ? 'desc' : 'asc';
+      else { this.sortField = field; this.sortDir = field === 'date' ? 'desc' : 'asc'; }
+    },
+    sortIcon(field) {
+      if (this.sortField !== field) return '';
+      return this.sortDir === 'asc' ? '↑' : '↓';
+    },
+    allCategories() {
+      return [...this.expenseCategories, ...this.incomeCategories];
+    },
+
+    // Formatting
+    fmt(n) { return new Intl.NumberFormat('en-US', { style:'currency', currency:'USD' }).format(n || 0); },
+    fmtDate(d) { if (!d) return ''; const dt = new Date(d + 'T00:00:00'); return dt.toLocaleDateString('en-US', { month:'short', day:'numeric', year:'numeric' }); },
+    todayFormatted() { return new Date().toLocaleDateString('en-US', { month:'long', day:'numeric', year:'numeric' }); },
+
+    // Charts
+    initCharts() {
+      const balCtx = document.getElementById('balanceChart');
+      const catCtx = document.getElementById('categoryChart');
+      if (!balCtx || !catCtx) return;
+      this._balanceChart = new Chart(balCtx, {
+        type: 'line',
+        data: { labels: [], datasets: [{ label: 'Balance', data: [], borderColor: '#4f46e5', backgroundColor: 'rgba(79,70,229,0.08)', fill: true, tension: 0.3, pointRadius: 3 }] },
+        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { ticks: { callback: v => '$'+v.toLocaleString() } } } }
+      });
+      this._categoryChart = new Chart(catCtx, {
+        type: 'doughnut',
+        data: { labels: [], datasets: [{ data: [], backgroundColor: ['#4f46e5','#06b6d4','#10b981','#f59e0b','#ef4444','#8b5cf6','#ec4899','#14b8a6','#f97316','#6366f1','#84cc16','#e11d48','#0ea5e9','#a855f7','#d946ef','#64748b'] }] },
+        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'right', labels: { boxWidth: 12, padding: 8, font: { size: 11 } } } } }
+      });
+      this.updateCharts();
+    },
+    updateCharts() {
+      if (!this._balanceChart || !this._categoryChart) return;
+      // Balance over time
+      const sorted = [...this.transactions].sort((a, b) => a.date.localeCompare(b.date));
+      let bal = this.settings.openingBalance;
+      const labels = ['Start'];
+      const data = [bal];
+      for (const t of sorted) {
+        bal += t.type === 'income' ? t.amount : -t.amount;
+        labels.push(this.fmtDate(t.date));
+        data.push(Math.round(bal * 100) / 100);
+      }
+      this._balanceChart.data.labels = labels;
+      this._balanceChart.data.datasets[0].data = data;
+      this._balanceChart.update();
+
+      // Category doughnut
+      const cats = [];
+      const vals = [];
+      for (const c of this.expenseCategories) {
+        const v = this.catExpenses(c);
+        if (v > 0) { cats.push(c); vals.push(v); }
+      }
+      this._categoryChart.data.labels = cats;
+      this._categoryChart.data.datasets[0].data = vals;
+      this._categoryChart.update();
+    },
+
+    // CSV Export
+    exportCSV() {
+      const rows = [['Date','Type','Category','Description','Vendor','Phase','Amount','Notes']];
+      for (const t of this.filteredTransactions()) {
+        rows.push([t.date, t.type, t.category, t.description, t.vendor||'', t.phase||'', t.amount.toFixed(2), t.notes||'']);
+      }
+      const csv = rows.map(r => r.map(c => '"' + String(c).replace(/"/g,'""') + '"').join(',')).join('\n');
+      this._download(csv, 'buildbooks-transactions.csv', 'text/csv');
+      this.showToast('CSV exported', 'success');
+    },
+    importCSV(e) {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        const lines = ev.target.result.split('\n').filter(l => l.trim());
+        let imported = 0;
+        for (let i = 1; i < lines.length; i++) {
+          const cols = lines[i].match(/(".*?"|[^",\s]+)(?=\s*,|\s*$)/g);
+          if (!cols || cols.length < 7) continue;
+          const clean = cols.map(c => c.replace(/^"|"$/g, '').replace(/""/g, '"'));
+          this.transactions.push({
+            id: crypto.randomUUID(),
+            date: clean[0], type: clean[1] === 'income' ? 'income' : 'expense',
+            category: clean[2], description: clean[3],
+            vendor: clean[4] || '', phase: clean[5] || '',
+            amount: Math.abs(parseFloat(clean[6])) || 0, notes: clean[7] || ''
+          });
+          imported++;
+        }
+        this.save();
+        this.$nextTick(() => this.updateCharts());
+        this.showToast(imported + ' transactions imported', 'success');
+      };
+      reader.readAsText(file);
+      e.target.value = '';
+    },
+
+    // Full Data Export/Import
+    exportData() {
+      const data = JSON.stringify({ transactions: this.transactions, budgets: this.budgets, settings: this.settings }, null, 2);
+      this._download(data, 'buildbooks-backup.json', 'application/json');
+      this.showToast('Data exported', 'success');
+    },
+    importData(e) {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        try {
+          const d = JSON.parse(ev.target.result);
+          if (d.transactions) this.transactions = d.transactions;
+          if (d.budgets) this.budgets = d.budgets;
+          if (d.settings) this.settings = { ...this.settings, ...d.settings };
+          this.save();
+          this.$nextTick(() => this.updateCharts());
+          this.showToast('Data imported successfully', 'success');
+        } catch(err) { this.showToast('Invalid file format', 'error'); }
+      };
+      reader.readAsText(file);
+      e.target.value = '';
+    },
+    _download(content, filename, type) {
+      const blob = new Blob([content], { type });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = filename; a.click();
+      URL.revokeObjectURL(url);
+    },
+
+    // Sample Data
+    loadSampleData() {
+      if (this.transactions.length && !confirm('This will add sample data to your existing transactions. Continue?')) return;
+      this.settings = { projectName: 'Riverside Home Build', openingBalance: 0 };
+      const s = [
+        { d:'2025-01-05', type:'income', cat:'Owner Contribution', desc:'Initial project funding', vendor:'', phase:'Pre-Construction', amt:150000 },
+        { d:'2025-01-10', type:'expense', cat:'Professional Services', desc:'Architectural plans', vendor:'Smith Architecture', phase:'Pre-Construction', amt:8500 },
+        { d:'2025-01-12', type:'expense', cat:'Professional Services', desc:'Structural engineering', vendor:'BuildRight Engineering', phase:'Pre-Construction', amt:3200 },
+        { d:'2025-01-15', type:'expense', cat:'Permits & Fees', desc:'Building permit', vendor:'City of Riverside', phase:'Pre-Construction', amt:2800 },
+        { d:'2025-01-20', type:'expense', cat:'Insurance', desc:'Builder\'s risk insurance (12 mo)', vendor:'State Farm', phase:'Pre-Construction', amt:2400 },
+        { d:'2025-02-01', type:'expense', cat:'Site Work', desc:'Lot clearing and grading', vendor:'Jones Excavation', phase:'Site Work', amt:6500 },
+        { d:'2025-02-05', type:'expense', cat:'Site Work', desc:'Temporary power & water hookup', vendor:'City of Riverside', phase:'Site Work', amt:1800 },
+        { d:'2025-02-15', type:'expense', cat:'Foundation', desc:'Foundation excavation', vendor:'Jones Excavation', phase:'Foundation', amt:4200 },
+        { d:'2025-02-20', type:'expense', cat:'Foundation', desc:'Concrete & rebar', vendor:'Central Concrete', phase:'Foundation', amt:12500 },
+        { d:'2025-02-25', type:'expense', cat:'Foundation', desc:'Foundation waterproofing', vendor:'DryShield Co', phase:'Foundation', amt:3100 },
+        { d:'2025-03-01', type:'income', cat:'Loan Draw', desc:'Construction loan draw #1', vendor:'First National Bank', phase:'Framing', amt:50000 },
+        { d:'2025-03-05', type:'expense', cat:'Framing', desc:'Lumber package', vendor:'Pacific Lumber', phase:'Framing', amt:28000 },
+        { d:'2025-03-06', type:'expense', cat:'Framing', desc:'Framing hardware & fasteners', vendor:'Home Depot', phase:'Framing', amt:1850 },
+        { d:'2025-03-10', type:'expense', cat:'Framing', desc:'Framing labor (2 weeks)', vendor:'Mike\'s Framing Crew', phase:'Framing', amt:14000 },
+        { d:'2025-03-20', type:'expense', cat:'Roofing', desc:'Roofing materials (shingles, underlayment)', vendor:'ABC Supply', phase:'Roofing', amt:6800 },
+        { d:'2025-03-25', type:'expense', cat:'Roofing', desc:'Roofing labor', vendor:'Summit Roofing', phase:'Roofing', amt:5500 },
+        { d:'2025-04-01', type:'expense', cat:'Exterior', desc:'Windows (12 units)', vendor:'Andersen Windows', phase:'Exterior', amt:9600 },
+        { d:'2025-04-05', type:'expense', cat:'Exterior', desc:'Exterior doors (3 units)', vendor:'Home Depot', phase:'Exterior', amt:2800 },
+        { d:'2025-04-10', type:'expense', cat:'Electrical', desc:'Electrical rough-in materials', vendor:'City Electric', phase:'Rough-In', amt:4200 },
+        { d:'2025-04-12', type:'expense', cat:'Electrical', desc:'Electrical labor', vendor:'Sparks Electric', phase:'Rough-In', amt:8500 },
+        { d:'2025-04-15', type:'expense', cat:'Plumbing', desc:'Plumbing rough-in materials', vendor:'Ferguson Supply', phase:'Rough-In', amt:5600 },
+        { d:'2025-04-18', type:'expense', cat:'Plumbing', desc:'Plumbing labor', vendor:'Reliable Plumbing', phase:'Rough-In', amt:7200 },
+        { d:'2025-04-20', type:'expense', cat:'HVAC', desc:'HVAC system & install', vendor:'Cool Air HVAC', phase:'Rough-In', amt:11000 },
+        { d:'2025-04-25', type:'expense', cat:'Permits & Fees', desc:'Rough-in inspection fee', vendor:'City of Riverside', phase:'Rough-In', amt:450 },
+        { d:'2025-05-01', type:'income', cat:'Loan Draw', desc:'Construction loan draw #2', vendor:'First National Bank', phase:'Interior', amt:50000 },
+        { d:'2025-05-05', type:'expense', cat:'Interior Finishes', desc:'Drywall materials & labor', vendor:'A1 Drywall', phase:'Interior', amt:9800 },
+        { d:'2025-05-15', type:'expense', cat:'Interior Finishes', desc:'Interior paint & labor', vendor:'Pro Painters LLC', phase:'Interior', amt:6200 },
+        { d:'2025-05-20', type:'expense', cat:'Interior Finishes', desc:'Hardwood flooring', vendor:'Lumber Liquidators', phase:'Interior', amt:8400 },
+        { d:'2025-05-25', type:'expense', cat:'Interior Finishes', desc:'Kitchen cabinets', vendor:'KraftMaid', phase:'Interior', amt:12000 },
+        { d:'2025-05-28', type:'expense', cat:'Interior Finishes', desc:'Granite countertops', vendor:'Stone World', phase:'Interior', amt:5500 },
+        { d:'2025-06-01', type:'expense', cat:'Interior Finishes', desc:'Tile work (bathrooms)', vendor:'TilePro', phase:'Interior', amt:4800 },
+        { d:'2025-06-05', type:'expense', cat:'Interior Finishes', desc:'Trim & molding', vendor:'Pacific Lumber', phase:'Finishing', amt:3200 },
+        { d:'2025-06-10', type:'expense', cat:'Electrical', desc:'Light fixtures & outlets', vendor:'City Electric', phase:'Finishing', amt:3800 },
+        { d:'2025-06-12', type:'expense', cat:'Plumbing', desc:'Plumbing fixtures (faucets, toilets)', vendor:'Ferguson Supply', phase:'Finishing', amt:4100 },
+        { d:'2025-06-15', type:'expense', cat:'Equipment Rental', desc:'Dumpster rental (3 months)', vendor:'Waste Mgmt', phase:'Finishing', amt:1800 },
+        { d:'2025-06-20', type:'expense', cat:'Exterior', desc:'Siding materials & labor', vendor:'LP SmartSide', phase:'Exterior', amt:11500 },
+        { d:'2025-06-25', type:'expense', cat:'Landscaping', desc:'Basic landscaping & sod', vendor:'Green Thumb Landscaping', phase:'Landscaping', amt:4500 },
+        { d:'2025-06-28', type:'expense', cat:'Cleanup', desc:'Final cleanup & debris removal', vendor:'Waste Mgmt', phase:'Punch List', amt:1200 },
+        { d:'2025-07-01', type:'expense', cat:'Permits & Fees', desc:'Final inspection', vendor:'City of Riverside', phase:'Punch List', amt:350 },
+      ];
+      for (const t of s) {
+        this.transactions.push({
+          id: crypto.randomUUID(), date: t.d, type: t.type, category: t.cat,
+          description: t.desc, vendor: t.vendor, phase: t.phase, amount: t.amt, notes: ''
+        });
+      }
+      this.budgets = {
+        'Site Work': 10000, 'Foundation': 22000, 'Framing': 48000, 'Roofing': 14000,
+        'Electrical': 18000, 'Plumbing': 18000, 'HVAC': 13000, 'Exterior': 28000,
+        'Interior Finishes': 55000, 'Permits & Fees': 5000, 'Professional Services': 15000,
+        'Insurance': 3000, 'Equipment Rental': 3000, 'Cleanup': 2000, 'Landscaping': 8000, 'Miscellaneous': 5000
+      };
+      this.save();
+      this.$nextTick(() => this.updateCharts());
+      this.showToast('Sample data loaded — explore the app!', 'success');
+    },
+    clearAll() {
+      this.transactions = [];
+      this.budgets = {};
+      this.settings = { projectName: 'Home Construction Project', openingBalance: 0 };
+      this.save();
+      this.$nextTick(() => this.updateCharts());
+      this.showToast('All data cleared', 'info');
+    },
+
+    // Toast
+    showToast(message, type) {
+      this.toast = { show: true, message, type };
+      setTimeout(() => this.toast.show = false, 3000);
+    }
+  };
+}
+</script>
+</body>
+</html>

@@ -7,6 +7,9 @@
 <script src="https://cdn.tailwindcss.com"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.8/dist/cdn.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore-compat.js"></script>
 <script>
 tailwind.config = {
   theme: {
@@ -92,9 +95,36 @@ body { font-family: 'Inter', system-ui, sans-serif; }
         Settings
       </button>
     </nav>
-    <div class="px-4 py-4 border-t border-white/10">
+    <div class="px-4 py-4 border-t border-white/10 space-y-2">
       <p class="text-xs text-gray-500" x-text="settings.projectName"></p>
-      <p class="text-[11px] text-gray-600">Data saved locally</p>
+      <!-- Auth: Signed Out -->
+      <template x-if="!user">
+        <div>
+          <button @click="signIn()" class="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-lg bg-white/10 hover:bg-white/20 text-xs text-gray-300 transition-colors">
+            <svg class="w-4 h-4" viewBox="0 0 24 24"><path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 01-2.2 3.32v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.1z"/><path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/><path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"/><path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/></svg>
+            Sign in to sync
+          </button>
+          <p class="text-[11px] text-gray-600 mt-1">Data saved locally</p>
+        </div>
+      </template>
+      <!-- Auth: Signed In -->
+      <template x-if="user">
+        <div>
+          <div class="flex items-center gap-2">
+            <img :src="user.photoURL" class="w-6 h-6 rounded-full" referrerpolicy="no-referrer" alt="">
+            <div class="flex-1 min-w-0">
+              <p class="text-xs text-gray-300 truncate" x-text="user.displayName || user.email"></p>
+            </div>
+          </div>
+          <div class="flex items-center justify-between mt-1.5">
+            <span class="text-[11px] flex items-center gap-1" :class="syncStatus==='synced' ? 'text-emerald-400' : syncStatus==='syncing' ? 'text-amber-400' : syncStatus==='error' ? 'text-red-400' : 'text-gray-500'">
+              <span class="w-1.5 h-1.5 rounded-full" :class="syncStatus==='synced' ? 'bg-emerald-400' : syncStatus==='syncing' ? 'bg-amber-400' : syncStatus==='error' ? 'bg-red-400' : 'bg-gray-500'"></span>
+              <span x-text="syncStatus==='synced' ? 'Synced' : syncStatus==='syncing' ? 'Syncing...' : syncStatus==='error' ? 'Sync error' : 'Offline'"></span>
+            </span>
+            <button @click="signOut()" class="text-[11px] text-gray-500 hover:text-gray-300 transition-colors">Sign out</button>
+          </div>
+        </div>
+      </template>
     </div>
   </aside>
 
@@ -447,9 +477,41 @@ body { font-family: 'Inter', system-ui, sans-serif; }
             <button @click="if(confirm('Delete ALL data? This cannot be undone.')){clearAll()}" class="btn btn-danger">Clear All Data</button>
           </div>
         </div>
+        <!-- Cloud Sync -->
+        <div class="card p-6 space-y-4">
+          <h3 class="font-semibold text-gray-800">Cloud Sync</h3>
+          <template x-if="!user">
+            <div>
+              <p class="text-sm text-gray-500 mb-3">Sign in with Google to sync your data across devices and keep a cloud backup.</p>
+              <button @click="signIn()" class="btn btn-primary">
+                <svg class="w-4 h-4" viewBox="0 0 24 24"><path fill="white" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 01-2.2 3.32v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.1z"/><path fill="white" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/><path fill="white" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"/><path fill="white" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/></svg>
+                Sign in with Google
+              </button>
+            </div>
+          </template>
+          <template x-if="user">
+            <div>
+              <div class="flex items-center gap-3 mb-3">
+                <img :src="user.photoURL" class="w-10 h-10 rounded-full" referrerpolicy="no-referrer" alt="">
+                <div>
+                  <p class="text-sm font-medium text-gray-900" x-text="user.displayName"></p>
+                  <p class="text-xs text-gray-500" x-text="user.email"></p>
+                </div>
+                <div class="ml-auto flex items-center gap-1.5 text-xs" :class="syncStatus==='synced' ? 'text-emerald-600' : syncStatus==='syncing' ? 'text-amber-600' : 'text-red-600'">
+                  <span class="w-2 h-2 rounded-full" :class="syncStatus==='synced' ? 'bg-emerald-500' : syncStatus==='syncing' ? 'bg-amber-500' : 'bg-red-500'"></span>
+                  <span x-text="syncStatus==='synced' ? 'Synced' : syncStatus==='syncing' ? 'Syncing...' : 'Error'"></span>
+                </div>
+              </div>
+              <div class="flex gap-2">
+                <button @click="saveToFirestore()" class="btn btn-secondary text-xs">Force sync now</button>
+                <button @click="signOut()" class="btn btn-secondary text-xs">Sign out</button>
+              </div>
+            </div>
+          </template>
+        </div>
         <div class="card p-6">
           <h3 class="font-semibold text-gray-800 mb-2">About BuildBooks</h3>
-          <p class="text-sm text-gray-500 leading-relaxed">A lightweight construction bookkeeping app. All data is stored locally in your browser — nothing is sent to any server. Export your data regularly as a backup.</p>
+          <p class="text-sm text-gray-500 leading-relaxed">A lightweight construction bookkeeping app. Data is stored locally in your browser. Sign in with Google to enable cloud sync via Firebase Firestore.</p>
         </div>
       </div>
     </div>
@@ -520,6 +582,29 @@ body { font-family: 'Inter', system-ui, sans-serif; }
 </div>
 
 <script>
+// ── Firebase Configuration ────────────────────────────────────
+// Replace with your Firebase project config from:
+// Firebase Console > Project Settings > Your Apps > Web App
+const firebaseConfig = {
+  apiKey: "YOUR_API_KEY",
+  authDomain: "YOUR_PROJECT.firebaseapp.com",
+  projectId: "YOUR_PROJECT_ID",
+  storageBucket: "YOUR_PROJECT.appspot.com",
+  messagingSenderId: "YOUR_SENDER_ID",
+  appId: "YOUR_APP_ID"
+};
+
+// Initialize Firebase (only if configured)
+let db = null;
+let auth = null;
+const firebaseReady = firebaseConfig.apiKey !== "YOUR_API_KEY";
+if (firebaseReady) {
+  firebase.initializeApp(firebaseConfig);
+  auth = firebase.auth();
+  db = firebase.firestore();
+  db.enablePersistence({ synchronizeTabs: true }).catch(() => {});
+}
+
 function app() {
   return {
     view: 'dashboard',
@@ -539,6 +624,12 @@ function app() {
     _balanceChart: null,
     _categoryChart: null,
 
+    // Auth & sync state
+    user: null,
+    syncStatus: 'offline',
+    _firestoreUnsubscribe: null,
+    _saveTimeout: null,
+
     expenseCategories: [
       'Site Work','Foundation','Framing','Roofing','Electrical','Plumbing','HVAC',
       'Exterior','Interior Finishes','Permits & Fees','Professional Services',
@@ -548,19 +639,104 @@ function app() {
     phases: ['Pre-Construction','Site Work','Foundation','Framing','Roofing','Rough-In','Exterior','Interior','Finishing','Landscaping','Punch List'],
 
     init() {
-      this.load();
+      this.loadLocal();
       this.$nextTick(() => this.initCharts());
+      if (firebaseReady) {
+        auth.onAuthStateChanged(user => {
+          this.user = user;
+          if (user) {
+            this.listenToFirestore();
+          } else {
+            this.syncStatus = 'offline';
+            if (this._firestoreUnsubscribe) {
+              this._firestoreUnsubscribe();
+              this._firestoreUnsubscribe = null;
+            }
+          }
+        });
+      }
     },
 
-    // Persistence
-    save() {
+    // ── Auth ──
+    async signIn() {
+      if (!firebaseReady) {
+        this.showToast('Firebase not configured — update firebaseConfig in index.html', 'error');
+        return;
+      }
+      try {
+        const provider = new firebase.auth.GoogleAuthProvider();
+        await auth.signInWithPopup(provider);
+        this.showToast('Signed in!', 'success');
+      } catch (e) {
+        if (e.code !== 'auth/popup-closed-by-user') {
+          this.showToast('Sign-in failed: ' + e.message, 'error');
+        }
+      }
+    },
+    async signOut() {
+      if (this._firestoreUnsubscribe) {
+        this._firestoreUnsubscribe();
+        this._firestoreUnsubscribe = null;
+      }
+      await auth.signOut();
+      this.syncStatus = 'offline';
+      this.showToast('Signed out — using local data', 'info');
+    },
+
+    // ── Firestore Persistence ──
+    _userDocRef() {
+      return db.collection('users').doc(this.user.uid);
+    },
+    listenToFirestore() {
+      if (this._firestoreUnsubscribe) this._firestoreUnsubscribe();
+      this.syncStatus = 'syncing';
+      this._firestoreUnsubscribe = this._userDocRef().onSnapshot(
+        doc => {
+          if (doc.exists) {
+            const d = doc.data();
+            this.transactions = d.transactions || [];
+            this.budgets = d.budgets || {};
+            this.settings = { ...this.settings, ...d.settings };
+            this.saveLocal();
+          } else {
+            // First sign-in: push local data to Firestore
+            this.saveToFirestore();
+          }
+          this.syncStatus = 'synced';
+          this.$nextTick(() => this.updateCharts());
+        },
+        err => {
+          console.error('Firestore listen error:', err);
+          this.syncStatus = 'error';
+        }
+      );
+    },
+    async saveToFirestore() {
+      if (!this.user || !db) return;
+      try {
+        this.syncStatus = 'syncing';
+        await this._userDocRef().set({
+          transactions: this.transactions,
+          budgets: this.budgets,
+          settings: this.settings,
+          updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+        });
+        this.syncStatus = 'synced';
+      } catch (e) {
+        console.error('Firestore save error:', e);
+        this.syncStatus = 'error';
+      }
+    },
+
+    // ── Local Persistence ──
+    saveLocal() {
       localStorage.setItem('buildbooks_data', JSON.stringify({
         transactions: this.transactions,
         budgets: this.budgets,
         settings: this.settings
       }));
     },
-    load() {
+    loadLocal() {
       try {
         const raw = localStorage.getItem('buildbooks_data');
         if (raw) {
@@ -570,6 +746,15 @@ function app() {
           this.settings = { ...this.settings, ...d.settings };
         }
       } catch(e) { console.error('Load error', e); }
+    },
+
+    // ── Combined Save (local + Firestore) ──
+    save() {
+      this.saveLocal();
+      if (this.user && db) {
+        clearTimeout(this._saveTimeout);
+        this._saveTimeout = setTimeout(() => this.saveToFirestore(), 500);
+      }
     },
 
     // Navigation

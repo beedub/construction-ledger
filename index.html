@@ -583,21 +583,20 @@ body { font-family: 'Inter', system-ui, sans-serif; }
 
 <script>
 // ── Firebase Configuration ────────────────────────────────────
-// Replace with your Firebase project config from:
-// Firebase Console > Project Settings > Your Apps > Web App
 const firebaseConfig = {
-  apiKey: "YOUR_API_KEY",
-  authDomain: "YOUR_PROJECT.firebaseapp.com",
-  projectId: "YOUR_PROJECT_ID",
-  storageBucket: "YOUR_PROJECT.appspot.com",
-  messagingSenderId: "YOUR_SENDER_ID",
-  appId: "YOUR_APP_ID"
+  apiKey: "AIzaSyBDRw0WnTNufokScaoDd2ihEHXQQz0EbOY",
+  authDomain: "fen-s-magical-construction-app.firebaseapp.com",
+  projectId: "fen-s-magical-construction-app",
+  storageBucket: "fen-s-magical-construction-app.firebasestorage.app",
+  messagingSenderId: "774131436854",
+  appId: "1:774131436854:web:c43a13366a876f6e4db797",
+  measurementId: "G-S64BBH72QP"
 };
 
 // Initialize Firebase (only if configured)
 let db = null;
 let auth = null;
-const firebaseReady = firebaseConfig.apiKey !== "YOUR_API_KEY";
+const firebaseReady = !!firebaseConfig.apiKey;
 if (firebaseReady) {
   firebase.initializeApp(firebaseConfig);
   auth = firebase.auth();
